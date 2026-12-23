@@ -1,4 +1,6 @@
-from src.utils.functions import get_open_weather, get_geolocation, get_motivational_quote
+from datetime import date, timedelta
+
+from src.utils.functions import get_open_weather, get_daily_forecast, get_geolocation, get_motivational_quote
 from src.utils.ip import get_client_ip
 
 def build_clothing_recommendation_prompt(city=None):
@@ -85,6 +87,48 @@ def build_weather_prompt(city=None):
     """
     return prompt.strip()
 
+def build_packing_prompt(city=None, start_date=None, days=None):
+    if not city:
+        return "The user wants a packing list but did not name a destination. Ask which city they are travelling to and when."
+
+    forecast = get_daily_forecast(city)
+    if forecast is None:
+        return f"No weather data was found for a city called '{city}'. Tell the user and ask them to check the city name."
+
+    try:
+        start = date.fromisoformat(start_date)
+    except (TypeError, ValueError):
+        start = forecast[0]["date"]
+    trip_days = max(1, int(days)) if days else None
+    end = start + timedelta(days=trip_days - 1) if trip_days else None
+
+    trip_forecast = [d for d in forecast if d["date"] >= start and (end is None or d["date"] <= end)]
+    forecast_text = "\n".join(
+        f"- {d['date']:%A, %Y-%m-%d}: {d['description']}, {d['min']} to {d['max']}°C, "
+        f"rain chance {d['rain_chance']}%, wind up to {d['wind']} m/s"
+        for d in trip_forecast
+    ) or "No forecast is available for these dates yet."
+
+    prompt = f"""
+        You are a helpful and friendly travel packing assistant.
+
+        Destination: {city}
+        Trip start: {start:%A, %Y-%m-%d}
+        Trip length: {f"{trip_days} days" if trip_days else "not specified"}
+        Forecast, covering only the days listed:
+        {forecast_text}
+
+        Instructions:
+        - Start with one short line per forecast day: the weather and an outfit for it.
+        - Then give one packing checklist with quantities, reusing items across days to keep the bag light.
+        - Mention specific clothing items (e.g., "linen shirt", "waterproof jacket").
+        - Include an umbrella or rain jacket only if the rain chance justifies it.
+        - If some or all trip days have no forecast, say so clearly, never invent weather for them, and base those days on the typical climate for the season.
+        - Keep it short and practical.
+        - Use **Markdown formatting** to make your response more readable (e.g., **bold** for emphasis, bullet points for lists).
+    """
+    return prompt.strip()
+
 def build_quote_prompt():
     quote = get_motivational_quote()
 
@@ -112,6 +156,7 @@ def build_capabilities_prompt():
     - Suggesting clothing tailored to the weather conditions.
     - Telling your location information (city, country).
     - Providing the current weather for your area.
+    - Preparing a packing list for a trip based on the destination's forecast.
     - Providing a motivation quote.
     - Answering other questions on different topics.
 
