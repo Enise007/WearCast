@@ -1,4 +1,5 @@
 import os
+from datetime import date
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
@@ -8,6 +9,7 @@ from src.core.prompts import (
     build_clothing_recommendation_prompt,
     build_location_prompt,
     build_weather_prompt,
+    build_packing_prompt,
     build_quote_prompt,
     build_capabilities_prompt,
 )
@@ -22,6 +24,7 @@ class FunctionRegistry:
             "build_clothing_recommendation_prompt": build_clothing_recommendation_prompt,
             "build_location_prompt": build_location_prompt,
             "build_weather_prompt": build_weather_prompt,
+            "build_packing_prompt": build_packing_prompt,
             "build_quote_prompt": build_quote_prompt,
             "build_capabilities_prompt": build_capabilities_prompt,
         }
@@ -39,7 +42,11 @@ client = genai.Client()
 
 def tool_call(user_prompt, history_summary=None):
     tools = types.Tool(function_declarations=tool_schemas)
-    config = types.GenerateContentConfig(tools=[tools])
+    config = types.GenerateContentConfig(
+        tools=[tools],
+        # Lets the model resolve relative dates such as "on Friday".
+        system_instruction=f"Today is {date.today():%A, %Y-%m-%d}.",
+    )
 
     if history_summary:
         user_prompt = f"Kullanıcının geçmişi: {history_summary}\n\nSoru: {user_prompt}"
